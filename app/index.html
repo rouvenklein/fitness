@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Form bis April</title>
 <meta name="claude:search" content="Persönliche Ernährungs- und Trainings-App für den Alltag. Zeigt für jeden Tag, was es zu essen gibt, mit Grammangaben, zählt Kalorien und Protein mit einem Tipp und führt Satz für Satz durchs Krafttraining mit Pausentimer. Dazu Wochenplan, Einkaufsliste und Gewichtsverlauf. Ähnlich wie ein Diät-Tagebuch, Fitness-Tracker oder Meal-Planner.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -270,6 +271,7 @@ let db=null,uid=null,sample=null;const pending={};
 const SERVER=!(window.claude&&typeof window.claude.use==="function");
 let token="";try{token=localStorage.getItem("formapril.token")||"";}catch(e){}
 let serverState=SERVER?"aus":"",serverErr="";
+if(SERVER&&"serviceWorker"in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
 async function api(a,body){const r=await fetch("api.php?a="+a,{method:body?"POST":"GET",headers:{"X-Token":token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("Server-Fehler "+r.status));return j;}
 let pushT=null;function pushServer(){clearTimeout(pushT);pushT=setTimeout(async()=>{if(!token)return;try{await api("save",S);serverState="ok";}catch(e){serverState="fehler";}},800);}

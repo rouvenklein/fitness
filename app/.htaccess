@@ -4,7 +4,7 @@
 </FilesMatch>
 # index.html nie aus dem Cache, damit Updates sofort da sind
 <IfModule mod_headers.c>
-  <Files "index.html">
+  <FilesMatch "^(index\.html|sw\.js)$">
     Header set Cache-Control "no-cache"
-  </Files>
+  </FilesMatch>
 </IfModule>
