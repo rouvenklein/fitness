@@ -419,7 +419,9 @@ function renderHeute(){
   return h;}
 function trainCard(d){const t=d.training,ph=phase(d.date);
   let h=`<div class="card"><div class="train"><div class="ticon">${tIcon(t)}</div><div class="sp"><div class="small">Training</div><b style="font-size:18px">${esc(TRAIN[t])}</b></div></div>`;
-  if(d.trained)h+=`<div class="okline" style="margin-top:12px">Erledigt. Stark.</div>`;
+  const sw=d.date===today()&&!W?savedW():null;
+  if(sw)h+=`<button class="btn main full" style="margin-top:12px" data-act="resumeW">${esc(WORKOUTS[sw.w].name)} fortsetzen</button><div class="small" style="margin-top:6px">Dein Training läuft noch. Du warst bei ${sw.stage==="warm"?"Aufwärmen":esc(WORKOUTS[sw.w].ex[sw.ex]?WORKOUTS[sw.w].ex[sw.ex].n:"")}.</div>`;
+  else if(d.trained)h+=`<div class="okline" style="margin-top:12px">Erledigt. Stark.</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${t==="A"||t==="B"?`<button class="btn sm ghost" data-act="startW" data-w="${t}">Nochmal starten</button>`:t==="bauch"?`<button class="btn sm ghost" data-act="abs">Nochmal starten</button>`:""}<button class="btn sm ghost" data-act="untrain">Doch nicht erledigt</button></div>`;
   else if(t==="pause")h+=`<div class="small" style="margin-top:8px">Ruhetag. Wenn du doch trainierst, tipp unten, dann werden Frühstück und Abendessen größer.</div>`;
   else{if(ph.easy&&(t==="A"||t==="B"))h+=`<div class="small" style="margin-top:8px">${esc(ph.note)}</div>`;
     h+=t==="A"||t==="B"?`<button class="btn main full" style="margin-top:12px" data-act="startW" data-w="${t}">Training starten</button>`:
@@ -527,11 +529,15 @@ let W=null,timer=null,audio=null;
 function beep(f=880,ms=160){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(.25,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+ms/1000);o.start();o.stop(audio.currentTime+ms/1000);}catch(e){}}
 let wake=null;async function keepAwake(on){try{if(on&&"wakeLock" in navigator&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null;});}else if(!on&&wake){await wake.release();wake=null;}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("#player").classList.contains("on"))keepAwake(true);});
+const WKEY="formapril.workout";
+function keepW(){try{if(W&&W.stage!=="end")localStorage.setItem(WKEY,JSON.stringify({...W,day:today(),cur:null,rest:0}));else localStorage.removeItem(WKEY);}catch(e){}}
+function savedW(){try{const j=JSON.parse(localStorage.getItem(WKEY)||"null");return j&&j.day===today()?j:null;}catch(e){return null;}}
+function resumeWorkout(){const j=savedW();if(!j)return;keepAwake(true);W=j;delete W.day;$("#player").classList.add("on");drawW();}
 function startWorkout(w){keepAwake(true);try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();}catch(e){}
   W={w,ex:0,set:0,stage:"warm",log:{},rest:0,skip:{}};$("#player").classList.add("on");drawW();}
 function scheme(e){return e.pull?PULL:(phase(today()).easy?ER_EASY:ER_FULL);}
 function lastOf(id){return S.lifts[id]||null;}
-function drawW(){const P=$("#player .in"),wo=WORKOUTS[W.w];
+function drawW(){keepW();const P=$("#player .in"),wo=WORKOUTS[W.w];
   if(W.stage==="warm"){P.innerHTML=`<div class="row"><button class="btn sm ghost" data-act="quitW">Schließen</button><span class="sp"></span><span class="small">${esc(wo.name)}</span></div><div class="exname">Aufwärmen</div><div class="sub">5 Minuten, einmal durch.</div>
     <div class="card">${WARMUP.map((x,i)=>`<button class="check" data-act="wu" data-i="${i}"><span class="box"></span><span>${esc(x)}</span></button>`).join("")}</div><button class="btn main full" data-act="goEx">Los geht's</button>`;return;}
   if(W.stage==="end"){const pr=Object.entries(W.log);P.innerHTML=`<div class="exname">Geschafft.</div><div class="sub">${esc(wo.name)} ist im Kasten.</div><div class="card">${pr.map(([id,sets])=>{const e=wo.ex.find(x=>x.id===id);const top=sets.find(s=>s.main)||sets[0];return`<div class="extra"><span>${esc(e.n)}</span><b>${top?`${e.pull?"":qty(top.w)+" kg × "}${top.r}`:""}</b></div>`;}).join("")||'<div class="small">Keine Sätze eingetragen.</div>'}</div>
@@ -561,7 +567,8 @@ function setDone(){readCur();const wo=WORKOUTS[W.w],e=wo.ex[W.ex],sc=scheme(e),s
 function rest(sec){const end=Date.now()+sec*1000;W.rest=sec;beep(660);drawW();clearInterval(timer);
   timer=setInterval(()=>{const r=Math.max(0,Math.ceil((end-Date.now())/1000));if(r===W.rest)return;W.rest=r;if(r>0&&r<=3)beep(880,90);
     if(r<=0){clearInterval(timer);beep(1180,300);drawW();return;}const c=$("#clk");if(c)c.textContent=r;else drawW();},200);}
-function finishW(){clearInterval(timer);W.stage="end";W.rest=0;store(today(),d=>{d.trained=true;if(!d.training||d.training==="pause")d.training=W.w;});drawW();render();}
+function finishW(){clearInterval(timer);if(!W.log||!Object.keys(W.log).length){$("#player").classList.remove("on");W=null;try{localStorage.removeItem(WKEY);}catch(e){}keepAwake(false);render();toast("Noch kein Satz gemacht, nichts gespeichert");return;}
+  W.stage="end";W.rest=0;store(today(),d=>{d.trained=true;if(!d.training||d.training==="pause")d.training=W.w;});drawW();render();}
 function exList(){const wo=WORKOUTS[W.w];openSheet(`<h2>${esc(wo.name)}</h2><div class="exlist"><button data-act="jump" data-i="-1"><span class="dot">W</span>Aufwärmen</button>${wo.ex.map((e,i)=>`<button data-act="jump" data-i="${i}"><span class="dot ${W.log[e.id]?"done":""}">${W.log[e.id]?"✓":i+1}</span><span class="sp">${esc(e.n)}</span></button>`).join("")}</div>
   <button class="btn full" style="margin-top:10px" data-act="restartEx">Diese Übung von vorn</button><button class="btn ghost full" style="margin-top:8px" data-act="finishNow">Training beenden und speichern</button>`);}
 /* Bauch */
@@ -646,6 +653,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-act],[da
    quick:()=>{const q=QUICK[+b.dataset.i];store(viewDate,x=>{(x.extras=x.extras||[]).push({name:q[0],k:q[1],p:q[2]});});toast(q[0]+" eingetragen",()=>{store(viewDate,x=>{x.extras.pop();});render();});render();},
    delX:()=>{store(viewDate,x=>{x.extras.splice(+b.dataset.i,1);});render();},
    setT:()=>{const s=ds||viewDate;store(s,x=>{x.training=b.dataset.t;if(b.dataset.t==="pause")x.trained=false;});if(ds)daySheet(ds);render();},
+   untrain:()=>{store(viewDate,x=>{x.trained=false;});toast("Training wieder offen");render();},
    doneT:()=>{store(viewDate,x=>{x.trained=true;});toast("Training abgehakt");render();},
    saveW:()=>{const v=parseFloat($("#wIn").value.replace(",","."));if(!v||v<40||v>150){toast("Gewicht prüfen");return;}S.body.weights[today()]=v;save("body");toast(n1(v)+" kg notiert");render();},
    saveW2:()=>{const v=parseFloat($("#wIn2").value.replace(",",".")),s=$("#wd").value;if(!v||v<40||v>150||!s){toast("Gewicht prüfen");return;}S.body.weights[s]=v;save("body");toast(n1(v)+" kg notiert");render();},
@@ -656,9 +664,9 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-act],[da
    copyShop:()=>{const ck=S.shop[today()]||{};let t="Einkauf\n";Object.entries(shopSheet.agg||{}).forEach(([g,l])=>{t+=`\n${g}\n`+l.filter(a=>!ck[a.n]).map(a=>`- ${a.n}, ${qty(a.q)} ${a.u}`).join("\n")+"\n";});
      const leer=VORRAT.filter(v=>S.vorrat[v]);if(leer.length)t+="\nVorrat Coworking\n"+leer.map(v=>"- "+v).join("\n");copy(t);},
    vorT:()=>{S.vorrat[b.dataset.n]=!S.vorrat[b.dataset.n];save("vorrat");vorratSheet();},
-   startW:()=>startWorkout(b.dataset.w),abs:()=>{clearInterval(timer);startAbs();},
+   startW:()=>{try{localStorage.removeItem(WKEY);}catch(e){}startWorkout(b.dataset.w);},resumeW:()=>resumeWorkout(),abs:()=>{clearInterval(timer);startAbs();},
    quitW:()=>{clearInterval(timer);const saved=W&&W.stage!=="end"&&Object.keys(W.log).length;if(saved)store(today(),d=>{d.trained=true;if(!d.training||d.training==="pause")d.training=W.w;});
-     $("#player").classList.remove("on");W=null;A=null;keepAwake(false);render();if(saved)toast("Training gespeichert");},
+     $("#player").classList.remove("on");W=null;A=null;try{localStorage.removeItem(WKEY);}catch(e){}keepAwake(false);render();if(saved)toast("Training gespeichert");},
    wu:()=>{b.classList.toggle("on");b.querySelector(".box").textContent=b.classList.contains("on")?"✓":"";},
    goEx:()=>{W.stage="ex";W.ex=0;W.set=0;W.cur=null;drawW();},
    adj:()=>{readCur();const dd=parseFloat(b.dataset.d);if(b.dataset.f==="w")W.cur.w=Math.max(0,Math.round((W.cur.w+dd)*10)/10);else W.cur.r=Math.max(0,W.cur.r+dd);drawW();},
@@ -683,7 +691,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-act],[da
 $("#scrim").addEventListener("click",closeSheet);$("#scrim").addEventListener("touchend",e=>{e.preventDefault();closeSheet();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet();});
 // Tageswechsel, wenn die App lange offen bleibt
-let lastDay=today();setInterval(()=>{if(today()!==lastDay){if(viewDate===lastDay)viewDate=today();lastDay=today();if(!$("#player").classList.contains("on"))render();}},60000);
+let lastDay=today();function dayCheck(){if(today()!==lastDay){if(viewDate===lastDay)viewDate=today();lastDay=today();if(!$("#player").classList.contains("on"))render();}}setInterval(dayCheck,60000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")dayCheck();});
 render();connect();
 }
 </script>
