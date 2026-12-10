@@ -55,6 +55,7 @@ jobs:
           echo "Startseite: $(curl -s -o /tmp/i.html -w '%{http_code}' https://fitness.rouvenklein.com/) $(grep -o '<title>[^<]*' /tmp/i.html)"
           echo "api ohne Schlüssel: $(curl -s -w ' %{http_code}' https://fitness.rouvenklein.com/api.php?a=load)"
           echo "api mit Schlüssel: $(curl -s -H "X-Token: $FITNESS_TOKEN" https://fitness.rouvenklein.com/api.php?a=load | head -c 120) "
+          echo "Schätzung (1 Apfel): $(curl -s -m 90 -X POST -H "X-Token: $FITNESS_TOKEN" -H 'Content-Type: application/json' -d '{"text":"1 Apfel"}' -w ' %{http_code}' 'https://fitness.rouvenklein.com/api.php?a=estimate' | head -c 400)"
           echo "config.php von außen: $(curl -s -o /dev/null -w '%{http_code}' https://fitness.rouvenklein.com/data/config.php)"
           lftp -c "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:max-retries 1; set net:timeout 20; \
             open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" \"$FTP_SERVER\"; cls -l \"$ZIEL\"; cls -l \"$ZIEL/data\"" | grep -v ' config.php$' || true
