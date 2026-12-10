@@ -444,7 +444,7 @@ function swapSheet(slot,date){date=date||viewDate;const d=day(date),tr=isTrain(d
   openSheet(`<h2>${SLOTNAME[slot]} am ${esc(fmt(date))}</h2>`+list.map(([id,m])=>{const v=tr?m.t:m.r;return`<button class="opt ${d.plan[slot]===id?"on":""}" data-act="pick" data-slot="${slot}" data-id="${id}" data-date="${date}"><span><b>${esc(m.name)}</b><br><span class="small">${m.mins} Min.${m.vorrat?" · aus dem Vorrat":""}</span></span><span class="k" style="font:600 18px var(--disp)">${v[0]} kcal<br><span class="small">${v[1]} g P</span></span></button>`;}).join(""));}
 function otherSheet(slot){
   openSheet(`<h2>${slot==="extra"?"Etwas extra gegessen":"Was hast du stattdessen gegessen?"}</h2>
-  <div class="sub" style="margin-bottom:10px">Schreib es einfach hin, gern mit Mengen. Diktieren geht über das Mikrofon der iPhone-Tastatur.</div>
+  <div class="sub" style="margin-bottom:10px">Schreib es einfach hin, gern mit Mengen.${slot==="extra"?"":" Abwandlungen gehen auch, z. B. „wie geplant, aber ohne Proteinpulver“."} Diktieren geht über das Mikrofon der iPhone-Tastatur.</div>
   <textarea id="oTxt" placeholder="z. B. 1 Beutel Langkornreis, kleine Dose Erbsen-Möhren, 1 Schale Eismeergarnelen"></textarea>
   <label class="btn ghost full" style="margin-top:8px" for="oImg">Foto dazu (optional)</label><input type="file" id="oImg" accept="image/*" style="display:none"><div id="oImgN" class="small"></div>
   <button class="btn main full" style="margin-top:10px" data-act="estimate" data-slot="${slot}" id="estBtn">Schätzen lassen</button>
@@ -452,11 +452,14 @@ function otherSheet(slot){
   <details style="margin-top:8px"><summary>Werte selbst eingeben</summary><div class="two"><input type="number" id="oK" placeholder="kcal" inputmode="numeric"><input type="number" id="oP" placeholder="Protein g" inputmode="numeric"></div>
   <button class="btn full" style="margin-top:8px" data-act="manual" data-slot="${slot}">Eintragen</button></details>`);
   $("#oImg").onchange=e=>{$("#oImgN").textContent=e.target.files[0]?"Foto: "+e.target.files[0].name:"";};}
+function planCtx(slot){const d=day(viewDate);if(slot==="extra"||!d.plan||!d.plan[slot])return null;const m=MEALS[d.plan[slot]];if(!m||!m.items)return null;
+  const tr=isTrain(d),half=slot==="snack"&&bmCount(d)>=2,v=mealVal(d,slot);
+  return {name:m.name,kcal:Math.round(v[0]),protein:Math.round(v[1]),items:m.items.map(i=>{let q=tr&&i[2]!=null?i[2]:i[1];if(half)q=q/2;return i[0]+": "+qty(q)+" "+i[3];})};}
 async function estimate(slot){
   const txt=$("#oTxt").value.trim(),f=$("#oImg").files[0],out=$("#oRes"),btn=$("#estBtn");
   if(!txt&&!f){toast("Schreib kurz, was es war.");return;}
   if(SERVER){btn.disabled=true;btn.innerHTML='<span class="spin"></span> Schätzt …';
-    try{let img=null;if(f)img=await shrink(f);const r=await api("estimate",{text:txt,image:img});showEst(slot,r,txt);}
+    try{let img=null;if(f)img=await shrink(f);const r=await api("estimate",{text:txt,image:img,plan:planCtx(slot)});showEst(slot,r,txt);}
     catch(e){const m=String(e.message||e);if(m.includes("Zugangs")){serverState="token";}out.innerHTML=`<div class="tip">Das hat nicht geklappt: ${esc(m)}.${m.includes("Zugangs")?` Trag ihn unter <button class="linkbtn" data-act="goConn" style="all:unset;color:var(--link,#4aa3df);text-decoration:underline;cursor:pointer">Verlauf → Verbindung</button> ein.`:""} Oder trag die Werte unten selbst ein.</div>`;}
     btn.disabled=false;btn.textContent="Neu schätzen";return;}
   if(!sample){out.innerHTML='<div class="tip">Die Schätzung ist hier gerade nicht verfügbar. Trag die Werte unten selbst ein.</div>';return;}
@@ -471,7 +474,8 @@ async function estimate(slot){
   btn.disabled=false;btn.textContent="Neu schätzen";}
 function shrink(f){return new Promise(res=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const m=1280,sc=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.82));};im.onerror=()=>res(null);im.src=u;});}
 function showEst(slot,r,txt){const out=$("#oRes"),k=Math.round(+r.kcal||0),p=Math.round(+r.protein||0);
-  out.innerHTML=`<div class="card"><b>${esc(r.name||"Eintrag")}</b><div class="sub">${n0(k)} kcal · ${n0(p)} g Protein</div><div class="small" style="margin-top:6px">${esc(r.note||"")}</div><button class="btn main full" style="margin-top:10px" id="oOk">So eintragen</button></div>`;
+  const its=Array.isArray(r.items)?r.items.filter(i=>i&&i.name):[];
+  out.innerHTML=`<div class="card"><b>${esc(r.name||"Eintrag")}</b><div class="sub">${n0(k)} kcal · ${n0(p)} g Protein</div>${its.length?'<ul class="items">'+its.map(i=>`<li class="${i.changed?"chg":""}"><span>${esc(i.name)}</span><b>${esc(String(i.amount||""))}</b></li>`).join("")+"</ul>":""}<div class="small" style="margin-top:6px">${esc(r.note||"")}</div><button class="btn main full" style="margin-top:10px" id="oOk">So eintragen</button></div>`;
   $("#oOk").onclick=()=>commitOther(slot,{name:String(r.name||txt).slice(0,60),k,p,note:String(r.note||"")});}
 function commitOther(slot,e){
   if(slot==="extra")store(viewDate,d=>{(d.extras=d.extras||[]).push({name:e.name,k:e.k,p:e.p});});

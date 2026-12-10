@@ -44,12 +44,21 @@ if ($a === 'estimate') {
     if (!empty($in['image']) && preg_match('#^data:(image/(?:jpeg|png|webp));base64,(.+)$#', (string)$in['image'], $m)) { $img = [$m[1], $m[2]]; }
     if ($text === '' && !$img) fail(400, 'Nichts zum Schätzen');
 
-    $prompt = "Du schätzt Nährwerte für Rouven (40 Jahre, ca. 74 kg, pescetarisch, kauft meist bei Aldi oder Lidl). "
+    $plan = is_array($in['plan'] ?? null) ? $in['plan'] : null;
+    $planTxt = '';
+    if ($plan && !empty($plan['items']) && is_array($plan['items'])) {
+        $planTxt = "Geplant war für diese Mahlzeit: " . mb_substr((string)($plan['name'] ?? ''), 0, 80) . " (" . (int)($plan['kcal'] ?? 0) . " kcal, " . (int)($plan['protein'] ?? 0) . " g Protein) mit diesen Zutaten: "
+            . implode('; ', array_map(fn($x) => mb_substr((string)$x, 0, 80), array_slice($plan['items'], 0, 20))) . ". "
+            . "Wenn sich seine Beschreibung auf diese geplante Mahlzeit bezieht (z. B. „das gleiche, aber …“, „ohne …“, „nur 40 g …“, „doppelte Portion“, „halbe Portion“, „plus …“), nimm genau diese Zutaten und Mengen als Grundlage und ändere nur, was er nennt. Rechne die Werte dann aus den geplanten Werten plus oder minus der Änderung, nicht neu geschätzt. "
+            . "Wenn er etwas ganz anderes gegessen hat, ignoriere den Plan. ";
+    }
+    $prompt = $planTxt . "Du schätzt Nährwerte für Rouven (40 Jahre, ca. 74 kg, pescetarisch, kauft meist bei Aldi oder Lidl). "
         . "Er hat gegessen: \"" . ($text !== '' ? $text : 'siehe Foto') . "\". "
         . "Nimm übliche deutsche Packungsgrößen an, wenn keine Menge genannt ist. "
         . "Antworte NUR mit JSON, ohne Text davor oder danach: "
         . "{\"name\": kurzer deutscher Name, max. 40 Zeichen, \"kcal\": Zahl, \"protein\": Zahl in Gramm, "
-        . "\"note\": ein Satz auf Deutsch, was du angenommen hast, und falls das Protein unter 30 g liegt, ein kurzer Tipp}";
+        . "\"items\": Liste der Zutaten als [{\"name\": Zutat, \"amount\": Menge mit Einheit wie \"40 g\", \"changed\": true wenn gegenüber dem Plan geändert oder neu}], "
+        . "\"note\": ein Satz auf Deutsch, was du angenommen bzw. geändert hast, und falls das Protein unter 30 g liegt, ein kurzer Tipp}";
 
     // Claude, wenn ein Anthropic-Key hinterlegt ist, sonst Gemini
     if (!empty($C['anthropic_key'])) {
@@ -86,7 +95,9 @@ if ($a === 'estimate') {
     // JSON aus der Antwort holen, auch wenn Codezäune drumherum stehen
     if (preg_match('/\{.*\}/s', $out, $mm)) { $j = json_decode($mm[0], true); }
     if (empty($j) || !isset($j['kcal'])) fail(502, 'Die Antwort der KI war nicht lesbar');
-    echo json_encode(['name' => (string)($j['name'] ?? ''), 'kcal' => (float)$j['kcal'], 'protein' => (float)($j['protein'] ?? 0), 'note' => (string)($j['note'] ?? '')], JSON_UNESCAPED_UNICODE);
+    $items = [];
+    foreach ((is_array($j['items'] ?? null) ? $j['items'] : []) as $it) { if (is_array($it) && !empty($it['name'])) $items[] = ['name' => (string)$it['name'], 'amount' => (string)($it['amount'] ?? ''), 'changed' => !empty($it['changed'])]; }
+    echo json_encode(['name' => (string)($j['name'] ?? ''), 'kcal' => (float)$j['kcal'], 'protein' => (float)($j['protein'] ?? 0), 'items' => $items, 'note' => (string)($j['note'] ?? '')], JSON_UNESCAPED_UNICODE);
     exit;
 }
 

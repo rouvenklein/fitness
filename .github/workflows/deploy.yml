@@ -59,5 +59,16 @@ jobs:
           echo "config.php von außen: $(curl -s -o /dev/null -w '%{http_code}' https://fitness.rouvenklein.com/data/config.php)"
           lftp -c "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:max-retries 1; set net:timeout 20; \
             open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" \"$FTP_SERVER\"; cls -l \"$ZIEL\"; cls -l \"$ZIEL/data\"" | grep -v ' config.php$' || true
+      - name: Tauschen testen (nur bei Run workflow)
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          FITNESS_TOKEN: ${{ secrets.FITNESS_TOKEN }}
+        run: |
+          PLAN='{"name":"Porridge","kcal":420,"protein":32,"items":["Haferflocken: 60 g","Mandelmilch ungesüßt: 200 ml","KoRo Proteinpulver vegan Vanille: 30 g","Obstsalat: 100 g"]}'
+          for T in "einfach das gleiche aber nur 40g haferflocken" "ohne Proteinpulver" "halbe Portion" "doppelte Portion" "2 Brezeln mit Butter"; do
+            echo "== $T"
+            jq -n --arg t "$T" --argjson p "$PLAN" '{text:$t,plan:$p}' | curl -s -m 90 -X POST -H "X-Token: $FITNESS_TOKEN" -H 'Content-Type: application/json' --data-binary @- 'https://fitness.rouvenklein.com/api.php?a=estimate' | jq -c '{name,kcal,protein,items:[.items[]?|"\(.name) \(.amount)\(if .changed then " *" else "" end)"]}'
+          done
       - name: Zusammenfassung
         run: echo "Form bis April ist hochgeladen nach ${{ vars.FITNESS_FTP_DIR || '/fitness' }}." >> $GITHUB_STEP_SUMMARY
