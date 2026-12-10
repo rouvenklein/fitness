@@ -270,17 +270,17 @@ try{const c=JSON.parse(localStorage.getItem(LS)||"null");if(c)S=Object.assign(S,
 let db=null,uid=null,sample=null;const pending={};
 const SERVER=!(window.claude&&typeof window.claude.use==="function");
 let token="";try{token=localStorage.getItem("formapril.token")||"";}catch(e){}
-let serverState=SERVER?"aus":"",serverErr="",tokEdit=false;
+let serverState=SERVER?(token?"…":"aus"):"",serverErr="",tokEdit=false;
 if(SERVER&&"serviceWorker"in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
 async function api(a,body){const r=await fetch("api.php?a="+a,{method:body?"POST":"GET",headers:{"X-Token":token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("Server-Fehler "+r.status));return j;}
 let pushT=null;function pushServer(){clearTimeout(pushT);pushT=setTimeout(async()=>{if(!token)return;try{await api("save",S);serverState="ok";}catch(e){serverState="fehler";}},800);}
-async function pullServer(){if(!token){serverState="aus";return;}
+async function pullServer(){const before=serverState;if(!token){serverState="aus";if(before!=="aus")render();return;}
   try{const r=await api("load");serverState="ok";
     if(r&&r.updatedAt&&r.updatedAt>(S.updatedAt||0)){S=Object.assign({days:{},body:{weights:{}},lifts:{},shop:{},vorrat:{}},r);for(const k of["days","lifts","shop","vorrat"])if(Array.isArray(S[k]))S[k]={};S.body.weights={...START_WEIGHTS,...(S.body.weights||{})};cache();render();}
     else if(S.updatedAt)pushServer();
   }catch(e){serverErr=String(e.message||e);serverState=serverErr.includes("Zugangs")?"token":"fehler";}
-  if(tab==="verlauf")render();}
+  if(tab==="verlauf"||serverState!==before){const a=document.activeElement;if(!(a&&a.closest&&a.closest("#app")&&/INPUT|TEXTAREA/.test(a.tagName)))render();else if(tab==="verlauf")render();}}
 function cache(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
 function save(key){ // key: "day-YYYY-MM-DD" | "body" | "lifts" | "shop" | "vorrat"
   S.updatedAt=Date.now();cache();if(SERVER){pushServer();return;}if(!db||!uid)return;
