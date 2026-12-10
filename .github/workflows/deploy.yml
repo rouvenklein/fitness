@@ -41,5 +41,22 @@ jobs:
           lftp -c "set cmd:fail-exit yes; set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:max-retries 2; set net:timeout 30; \
             open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" \"$FTP_SERVER\"; \
             mirror -R --verbose --parallel=4 ./app/ \"$ZIEL\""
+      - name: Online prüfen
+        # Lädt die Seite und fragt api.php mit dem Zugangsschlüssel ab; ausgegeben werden nur Statuscodes und Fehlertexte
+        continue-on-error: true
+        env:
+          FITNESS_TOKEN: ${{ secrets.FITNESS_TOKEN }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          ZIEL: ${{ vars.FITNESS_FTP_DIR || '/fitness' }}
+        run: |
+          echo "Länge Zugangsschlüssel: ${#FITNESS_TOKEN}, Leerzeichen am Rand: $([[ "$FITNESS_TOKEN" =~ ^[[:space:]]|[[:space:]]$ ]] && echo ja || echo nein)"
+          echo "Startseite: $(curl -s -o /tmp/i.html -w '%{http_code}' https://fitness.rouvenklein.com/) $(grep -o '<title>[^<]*' /tmp/i.html)"
+          echo "api ohne Schlüssel: $(curl -s -w ' %{http_code}' https://fitness.rouvenklein.com/api.php?a=load)"
+          echo "api mit Schlüssel: $(curl -s -H "X-Token: $FITNESS_TOKEN" https://fitness.rouvenklein.com/api.php?a=load | head -c 120) "
+          echo "config.php von außen: $(curl -s -o /dev/null -w '%{http_code}' https://fitness.rouvenklein.com/data/config.php)"
+          lftp -c "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:max-retries 1; set net:timeout 20; \
+            open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" \"$FTP_SERVER\"; cls -l \"$ZIEL\"; cls -l \"$ZIEL/data\"" | grep -v ' config.php$' || true
       - name: Zusammenfassung
         run: echo "Form bis April ist hochgeladen nach ${{ vars.FITNESS_FTP_DIR || '/fitness' }}." >> $GITHUB_STEP_SUMMARY

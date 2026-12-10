@@ -10,8 +10,8 @@ function fail(int $code, string $msg): void { http_response_code($code); echo js
 $C = is_file(__DIR__ . '/data/config.php') ? (require __DIR__ . '/data/config.php') : null;
 if (!is_array($C)) fail(500, 'Server-Konfiguration fehlt');
 
-$given = $_SERVER['HTTP_X_TOKEN'] ?? '';
-if (empty($C['app_token']) || !hash_equals((string)$C['app_token'], $given)) fail(401, 'Zugangsschlüssel stimmt nicht');
+$given = trim((string)($_SERVER['HTTP_X_TOKEN'] ?? ''));
+if (trim((string)($C['app_token'] ?? '')) === '' || !hash_equals(trim((string)$C['app_token']), $given)) fail(401, 'Zugangsschlüssel stimmt nicht');
 
 $dir = __DIR__ . '/data';
 if (!is_file($dir . '/.htaccess')) { file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n"); }

@@ -269,7 +269,7 @@ try{const c=JSON.parse(localStorage.getItem(LS)||"null");if(c)S=Object.assign(S,
 let db=null,uid=null,sample=null;const pending={};
 const SERVER=!(window.claude&&typeof window.claude.use==="function");
 let token="";try{token=localStorage.getItem("formapril.token")||"";}catch(e){}
-let serverState=SERVER?"aus":"";
+let serverState=SERVER?"aus":"",serverErr="";
 async function api(a,body){const r=await fetch("api.php?a="+a,{method:body?"POST":"GET",headers:{"X-Token":token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("Server-Fehler "+r.status));return j;}
 let pushT=null;function pushServer(){clearTimeout(pushT);pushT=setTimeout(async()=>{if(!token)return;try{await api("save",S);serverState="ok";}catch(e){serverState="fehler";}},800);}
@@ -277,7 +277,7 @@ async function pullServer(){if(!token){serverState="aus";return;}
   try{const r=await api("load");serverState="ok";
     if(r&&r.updatedAt&&r.updatedAt>(S.updatedAt||0)){S=Object.assign({days:{},body:{weights:{}},lifts:{},shop:{},vorrat:{}},r);S.body.weights={...START_WEIGHTS,...(S.body.weights||{})};cache();render();}
     else if(S.updatedAt)pushServer();
-  }catch(e){serverState=String(e.message||e).includes("Zugangs")?"token":"fehler";}
+  }catch(e){serverErr=String(e.message||e);serverState=serverErr.includes("Zugangs")?"token":"fehler";}
   if(tab==="verlauf")render();}
 function cache(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
 function save(key){ // key: "day-YYYY-MM-DD" | "body" | "lifts" | "shop" | "vorrat"
@@ -590,7 +590,7 @@ function renderVerlauf(){const t=today(),a=avg7(t),aPrev=avg7(add(t,-7)),gl=goal
   <div class="small">Punkte: Messungen. Linie: Wochenschnitt. Gestrichelt: Plan bis 1. April.${a?` Plan heute: ${n1(gl)} kg, du liegst ${a<=gl+0.2?"im Plan":"etwas drüber, kein Drama"}.`:""}</div></div>
   <div class="card"><h2>Gewicht eintragen</h2><div class="row"><input type="date" id="wd" value="${t}" style="flex:1"><input type="text" inputmode="decimal" autocomplete="off" id="wIn2" placeholder="kg" style="width:96px"><button class="btn sm main" data-act="saveW2">OK</button></div>
   <div class="small" style="margin-top:8px">3 bis 4 Mal pro Woche morgens reicht. Zählt nur der Schnitt.</div></div>
-  ${SERVER?`<div class="card"><h2>Verbindung</h2><div class="sub">${serverState==="ok"?"Verbunden. Deine Daten liegen auf deinem Server.":serverState==="token"?"Der Zugangsschlüssel stimmt nicht.":serverState==="fehler"?"Server gerade nicht erreichbar. Alles bleibt auf dem iPhone gespeichert.":"Noch nicht verbunden. Zugangsschlüssel aus der config.php eintragen."}</div>
+  ${SERVER?`<div class="card"><h2>Verbindung</h2><div class="sub">${serverState==="ok"?"Verbunden. Deine Daten liegen auf deinem Server.":serverState==="token"?"Der Zugangsschlüssel stimmt nicht.":serverState==="fehler"?"Server gerade nicht erreichbar ("+esc(serverErr)+"). Alles bleibt auf dem iPhone gespeichert.":"Noch nicht verbunden. Zugangsschlüssel aus der config.php eintragen."}</div>
    <div class="row" style="margin-top:10px"><input type="text" id="tokIn" autocomplete="off" autocapitalize="off" placeholder="Zugangsschlüssel" value="${esc(token)}" style="flex:1"><button class="btn sm main" data-act="saveTok">Verbinden</button></div></div>`:""}
   <div class="card"><h2>Daten umziehen</h2><div class="sub">${SERVER?"Daten aus der alten App einfügen und übernehmen.":"Kopiert alle Einträge, um sie in die Server-Version zu übernehmen."}</div>
    ${SERVER?`<textarea id="impIn" placeholder="Hier einfügen"></textarea><button class="btn full" style="margin-top:8px" data-act="imp">Übernehmen</button>`:`<button class="btn full" style="margin-top:10px" data-act="exp">Daten kopieren</button>`}</div>
