@@ -386,6 +386,7 @@ function renderHeute(){
   const pt=planTotal(d);
   let h=`<div class="row"><div class="sp"><div class="sub">${isToday?"Heute":esc(fmt(s).split(",")[0])}${isToday?"":`<button class="todaypill" data-act="goToday">Zu heute</button>`}</div><h1>${esc(fmt(s).split(", ")[1])}</h1></div>
    <button class="btn sm ghost" data-act="prevDay" aria-label="Vortag">‹</button><button class="btn sm ghost" data-act="nextDay" aria-label="Nächster Tag">›</button></div>`;
+  if(SERVER&&(serverState==="aus"||serverState==="token"))h+=`<button class="card" style="display:block;width:100%;text-align:left;border:1.5px solid var(--acc,#ff7a1a)" data-act="goConn"><b>${serverState==="token"?"Zugangsschlüssel stimmt nicht":"Noch nicht verbunden"}</b><div class="sub">Tippen und deinen App-Schlüssel eintragen. Ohne ihn wird nichts gesichert und die Schätzung geht nicht.</div></button>`;
   h+=`<div class="hero"><div class="row" style="position:relative;z-index:1"><span class="daytype">${tr?"Trainingstag":"Ruhetag"} · ${n0(tg)} kcal</span><span class="sp"></span><span class="small" style="color:#fff;opacity:.8">${esc(p.name)}</span></div>
    <div style="margin-top:12px;position:relative;z-index:1"><div class="big">${n0(Math.max(left,0))}</div><div class="lbl">${left>=0?"kcal noch übrig":`kcal über dem Ziel: ${n0(-left)}`}</div></div>
    <div class="grid"><div><div class="row"><span class="lbl">Gegessen</span><span class="sp"></span><b>${n0(t.k)}</b></div><div class="bar k"><i style="width:${Math.min(100,t.k/tg*100)}%"></i></div></div>
@@ -456,7 +457,7 @@ async function estimate(slot){
   if(!txt&&!f){toast("Schreib kurz, was es war.");return;}
   if(SERVER){btn.disabled=true;btn.innerHTML='<span class="spin"></span> Schätzt …';
     try{let img=null;if(f)img=await shrink(f);const r=await api("estimate",{text:txt,image:img});showEst(slot,r,txt);}
-    catch(e){out.innerHTML=`<div class="tip">Das hat nicht geklappt: ${esc(e.message||e)}. Trag die Werte unten selbst ein.</div>`;}
+    catch(e){const m=String(e.message||e);if(m.includes("Zugangs")){serverState="token";}out.innerHTML=`<div class="tip">Das hat nicht geklappt: ${esc(m)}.${m.includes("Zugangs")?` Trag ihn unter <button class="linkbtn" data-act="goConn" style="all:unset;color:var(--link,#4aa3df);text-decoration:underline;cursor:pointer">Verlauf → Verbindung</button> ein.`:""} Oder trag die Werte unten selbst ein.</div>`;}
     btn.disabled=false;btn.textContent="Neu schätzen";return;}
   if(!sample){out.innerHTML='<div class="tip">Die Schätzung ist hier gerade nicht verfügbar. Trag die Werte unten selbst ein.</div>';return;}
   btn.disabled=true;btn.innerHTML='<span class="spin"></span> Schätzt …';
@@ -667,6 +668,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-act],[da
    absLv:()=>{A.lv=+b.dataset.i;drawAbs();},absGo:()=>{A.phase="work";A.i=0;A.t=ABS_LV[A.lv][0];A.end=Date.now()+A.t*1000;beep(1180,250);drawAbs();clearInterval(timer);timer=setInterval(absTick,200);},
    absStop:()=>{clearInterval(timer);A.phase="ready";drawAbs();},
    report:()=>copy(report()),
+   goConn:()=>{closeSheet();tab="verlauf";render();setTimeout(()=>{const i=$("#tokIn");if(i){i.scrollIntoView({block:"center"});i.focus();}},50);},
    saveTok:()=>{token=$("#tokIn").value.trim();try{localStorage.setItem("formapril.token",token);}catch(e){}serverState="…";render();pullServer();},
    exp:()=>copy(JSON.stringify({formapril:1,days:S.days,body:S.body,lifts:S.lifts,vorrat:S.vorrat})),
    imp:()=>{let j;try{j=JSON.parse($("#impIn").value);}catch(e){toast("Das ist kein gültiger Datenblock");return;}if(!j||j.formapril!==1){toast("Das sind keine Daten aus der App");return;}
