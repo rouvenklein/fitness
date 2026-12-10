@@ -270,7 +270,7 @@ try{const c=JSON.parse(localStorage.getItem(LS)||"null");if(c)S=Object.assign(S,
 let db=null,uid=null,sample=null;const pending={};
 const SERVER=!(window.claude&&typeof window.claude.use==="function");
 let token="";try{token=localStorage.getItem("formapril.token")||"";}catch(e){}
-let serverState=SERVER?"aus":"",serverErr="";
+let serverState=SERVER?"aus":"",serverErr="",tokEdit=false;
 if(SERVER&&"serviceWorker"in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
 async function api(a,body){const r=await fetch("api.php?a="+a,{method:body?"POST":"GET",headers:{"X-Token":token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("Server-Fehler "+r.status));return j;}
@@ -593,8 +593,8 @@ function renderVerlauf(){const t=today(),a=avg7(t),aPrev=avg7(add(t,-7)),gl=goal
   <div class="small">Punkte: Messungen. Linie: Wochenschnitt. Gestrichelt: Plan bis 1. April.${a?` Plan heute: ${n1(gl)} kg, du liegst ${a<=gl+0.2?"im Plan":"etwas drüber, kein Drama"}.`:""}</div></div>
   <div class="card"><h2>Gewicht eintragen</h2><div class="row"><input type="date" id="wd" value="${t}" style="flex:1"><input type="text" inputmode="decimal" autocomplete="off" id="wIn2" placeholder="kg" style="width:96px"><button class="btn sm main" data-act="saveW2">OK</button></div>
   <div class="small" style="margin-top:8px">3 bis 4 Mal pro Woche morgens reicht. Zählt nur der Schnitt.</div></div>
-  ${SERVER?`<div class="card"><h2>Verbindung</h2><div class="sub">${serverState==="ok"?"Verbunden. Deine Daten liegen auf deinem Server.":serverState==="token"?"Der Zugangsschlüssel stimmt nicht.":serverState==="fehler"?"Server gerade nicht erreichbar ("+esc(serverErr)+"). Alles bleibt auf dem iPhone gespeichert.":"Noch nicht verbunden. Zugangsschlüssel aus der config.php eintragen."}</div>
-   <div class="row" style="margin-top:10px"><input type="text" id="tokIn" autocomplete="off" autocapitalize="off" placeholder="Zugangsschlüssel" value="${esc(token)}" style="flex:1"><button class="btn sm main" data-act="saveTok">Verbinden</button></div></div>`:""}
+  ${SERVER?`<div class="card"><h2>Verbindung</h2><div class="sub">${serverState==="ok"?"Verbunden ✓ Deine Daten liegen auf deinem Server.":serverState==="token"?"Der Zugangsschlüssel stimmt nicht.":serverState==="fehler"?"Server gerade nicht erreichbar ("+esc(serverErr)+"). Alles bleibt auf dem iPhone gespeichert.":"Noch nicht verbunden. Trag deinen Zugangsschlüssel ein."}</div>
+   ${serverState==="ok"&&!tokEdit?`<button class="btn sm ghost" style="margin-top:10px" data-act="editTok">Schlüssel ändern</button>`:`<div class="row" style="margin-top:10px"><input type="password" id="tokIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Zugangsschlüssel" style="flex:1"><button class="btn sm main" data-act="saveTok">Verbinden</button></div>`}</div>`:""}
   <div class="card"><h2>Daten umziehen</h2><div class="sub">${SERVER?"Daten aus der alten App einfügen und übernehmen.":"Kopiert alle Einträge, um sie in die Server-Version zu übernehmen."}</div>
    ${SERVER?`<textarea id="impIn" placeholder="Hier einfügen"></textarea><button class="btn full" style="margin-top:8px" data-act="imp">Übernehmen</button>`:`<button class="btn full" style="margin-top:10px" data-act="exp">Daten kopieren</button>`}</div>
   <div class="card"><h2>Für den Sonntags-Check</h2><div class="sub">Kopiert eine Zusammenfassung der letzten 7 Tage, die du mir im Chat schickst.</div><button class="btn full" style="margin-top:10px" data-act="report">Wochenbericht kopieren</button><div class="small" style="margin-top:8px">Diese Woche trainiert: ${tr}×</div></div>
@@ -669,7 +669,8 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-act],[da
    absStop:()=>{clearInterval(timer);A.phase="ready";drawAbs();},
    report:()=>copy(report()),
    goConn:()=>{closeSheet();tab="verlauf";render();setTimeout(()=>{const i=$("#tokIn");if(i){i.scrollIntoView({block:"center"});i.focus();}},50);},
-   saveTok:()=>{token=$("#tokIn").value.trim();try{localStorage.setItem("formapril.token",token);}catch(e){}serverState="…";render();pullServer();},
+   editTok:()=>{tokEdit=true;render();setTimeout(()=>{const i=$("#tokIn");if(i)i.focus();},50);},
+   saveTok:()=>{const v=$("#tokIn").value.trim();if(!v){tokEdit=false;render();return;}tokEdit=false;token=v;try{localStorage.setItem("formapril.token",token);}catch(e){}serverState="…";render();pullServer();},
    exp:()=>copy(JSON.stringify({formapril:1,days:S.days,body:S.body,lifts:S.lifts,vorrat:S.vorrat})),
    imp:()=>{let j;try{j=JSON.parse($("#impIn").value);}catch(e){toast("Das ist kein gültiger Datenblock");return;}if(!j||j.formapril!==1){toast("Das sind keine Daten aus der App");return;}
      S.days={...(j.days||{}),...S.days};S.body.weights={...(j.body&&j.body.weights||{}),...S.body.weights};S.lifts={...(j.lifts||{}),...S.lifts};S.vorrat={...(j.vorrat||{}),...S.vorrat};
