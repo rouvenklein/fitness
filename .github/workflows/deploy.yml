@@ -23,7 +23,7 @@ jobs:
       - name: Server-Konfiguration aus den Secrets schreiben
         env:
           FITNESS_TOKEN: ${{ secrets.FITNESS_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.FITNESS_KEY }}
           ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: php scripts/write-config.php app/data/config.php
