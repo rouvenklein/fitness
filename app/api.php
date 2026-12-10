@@ -11,7 +11,8 @@ $C = is_file(__DIR__ . '/data/config.php') ? (require __DIR__ . '/data/config.ph
 if (!is_array($C)) fail(500, 'Server-Konfiguration fehlt');
 
 $given = trim((string)($_SERVER['HTTP_X_TOKEN'] ?? ''));
-if (trim((string)($C['app_token'] ?? '')) === '' || !hash_equals(trim((string)$C['app_token']), $given)) fail(401, 'Zugangsschlüssel stimmt nicht');
+if ($given === '') fail(401, 'In dieser App ist noch kein Zugangsschlüssel eingetragen');
+if (trim((string)($C['app_token'] ?? '')) === '' || !hash_equals(trim((string)$C['app_token']), $given)) fail(401, 'Der App-Zugangsschlüssel stimmt nicht');
 
 $dir = __DIR__ . '/data';
 if (!is_file($dir . '/.htaccess')) { file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n"); }
@@ -71,7 +72,7 @@ if ($a === 'estimate') {
         $out = '';
         foreach (($res['content'] ?? []) as $b) { if (($b['type'] ?? '') === 'text') $out .= $b['text']; }
     } else {
-        if (empty($C['gemini_key'])) fail(500, 'Kein KI-Schlüssel auf dem Server');
+        if (empty($C['gemini_key'])) fail(500, 'Auf dem Server ist kein Claude-Schlüssel hinterlegt');
         $parts = [['text' => $prompt]];
         if ($img) $parts[] = ['inline_data' => ['mime_type' => $img[0], 'data' => $img[1]]];
         $body = ['contents' => [['role' => 'user', 'parts' => $parts]], 'generationConfig' => ['responseMimeType' => 'application/json']];
@@ -106,7 +107,7 @@ function post(string $url, array $body, array $headers): array {
     $j = json_decode((string)$res, true);
     if ($res === false || $code !== 200) {
         $msg = $j['error']['message'] ?? ('KI nicht erreichbar (' . $code . ')');
-        fail(502, 'KI: ' . $msg);
+        fail(502, 'Claude-Schlüssel auf dem Server: ' . $msg);
     }
     return is_array($j) ? $j : [];
 }
