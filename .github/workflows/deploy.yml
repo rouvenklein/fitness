@@ -1,0 +1,45 @@
+# Form bis April: Push auf main mit Änderungen an der App → prüfen → hochladen nach fitness.rouvenklein.com
+name: Deploy
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'scripts/**', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+concurrency: deploy-fitness
+
+jobs:
+  deploy:
+    name: Prüfen und hochladen
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Prüfen
+        run: |
+          php -l app/api.php
+          php -l scripts/write-config.php
+          node scripts/check.mjs
+      - name: Server-Konfiguration aus den Secrets schreiben
+        env:
+          FITNESS_TOKEN: ${{ secrets.FITNESS_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: php scripts/write-config.php app/data/config.php
+      - name: lftp
+        uses: awalsh128/cache-apt-pkgs-action@v1.4.3
+        with: { packages: lftp, version: 1 }
+      - name: Hochladen per FTPS
+        # mirror -R lädt nur hoch und löscht nichts: data/formapril.json und Backups bleiben unberührt.
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          ZIEL: ${{ vars.FITNESS_FTP_DIR || '/fitness' }}
+        run: |
+          lftp -c "set cmd:fail-exit yes; set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:max-retries 2; set net:timeout 30; \
+            open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" \"$FTP_SERVER\"; \
+            mirror -R --verbose --parallel=4 ./app/ \"$ZIEL\""
+      - name: Zusammenfassung
+        run: echo "Form bis April ist hochgeladen nach ${{ vars.FITNESS_FTP_DIR || '/fitness' }}." >> $GITHUB_STEP_SUMMARY
