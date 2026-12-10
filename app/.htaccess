@@ -1,0 +1,10 @@
+# Daten, Konfiguration und Notizen sind nie direkt abrufbar (data/ hat zusätzlich ein eigenes "Require all denied")
+<FilesMatch "\.(json|md|tmp)$">
+  Require all denied
+</FilesMatch>
+# index.html nie aus dem Cache, damit Updates sofort da sind
+<IfModule mod_headers.c>
+  <Files "index.html">
+    Header set Cache-Control "no-cache"
+  </Files>
+</IfModule>
