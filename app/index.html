@@ -277,7 +277,7 @@ async function api(a,body){const r=await fetch("api.php?a="+a,{method:body?"POST
 let pushT=null;function pushServer(){clearTimeout(pushT);pushT=setTimeout(async()=>{if(!token)return;try{await api("save",S);serverState="ok";}catch(e){serverState="fehler";}},800);}
 async function pullServer(){if(!token){serverState="aus";return;}
   try{const r=await api("load");serverState="ok";
-    if(r&&r.updatedAt&&r.updatedAt>(S.updatedAt||0)){S=Object.assign({days:{},body:{weights:{}},lifts:{},shop:{},vorrat:{}},r);S.body.weights={...START_WEIGHTS,...(S.body.weights||{})};cache();render();}
+    if(r&&r.updatedAt&&r.updatedAt>(S.updatedAt||0)){S=Object.assign({days:{},body:{weights:{}},lifts:{},shop:{},vorrat:{}},r);for(const k of["days","lifts","shop","vorrat"])if(Array.isArray(S[k]))S[k]={};S.body.weights={...START_WEIGHTS,...(S.body.weights||{})};cache();render();}
     else if(S.updatedAt)pushServer();
   }catch(e){serverErr=String(e.message||e);serverState=serverErr.includes("Zugangs")?"token":"fehler";}
   if(tab==="verlauf")render();}

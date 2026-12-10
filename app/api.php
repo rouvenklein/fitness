@@ -24,8 +24,8 @@ $raw = file_get_contents('php://input') ?: '';
 if (strlen($raw) > 12 * 1024 * 1024) fail(413, 'Zu groß');
 
 if ($a === 'save') {
-    $j = json_decode($raw, true);
-    if (!is_array($j)) fail(400, 'Kein gültiges JSON');
+    $j = json_decode($raw);                                       // als Objekt, damit leere {} nicht zu [] werden
+    if (!is_object($j)) fail(400, 'Kein gültiges JSON');
     $bk = $dir . '/backup-' . date('Y-m-d') . '.json';           // ein Backup pro Tag, 30 Tage
     if (is_file($file) && !is_file($bk)) { copy($file, $bk); }
     foreach (glob($dir . '/backup-*.json') ?: [] as $old) { if (filemtime($old) < time() - 30 * 86400) { @unlink($old); } }
