@@ -59,6 +59,20 @@ jobs:
           echo "config.php von außen: $(curl -s -o /dev/null -w '%{http_code}' https://fitness.rouvenklein.com/data/config.php)"
           lftp -c "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:max-retries 1; set net:timeout 20; \
             open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" \"$FTP_SERVER\"; cls -l \"$ZIEL\"; cls -l \"$ZIEL/data\"" | grep -v ' config.php$' || true
+      - name: Wochenplan testen (Text und Foto, echte Claude-Antwort)
+        continue-on-error: true
+        env:
+          FITNESS_TOKEN: ${{ secrets.FITNESS_TOKEN }}
+        run: |
+          P='Erkenne den Essensplan und antworte NUR mit JSON {"days":[{"date":"2026-12-14","lunch":null,"dinner":{"name":"…","rest":{"kcal":0,"protein":0},"items":[{"name":"…","rest":0,"unit":"g"}]}}],"note":"…"} für die Tage 2026-12-14 bis 2026-12-20 (Mo bis So). Abend ca. 680 kcal, mind. 35 g Protein, pescetarisch.'
+          for MODE in text foto; do
+            if [ $MODE = text ]; then jq -n --arg p "$P"$'\n\nZettel:\nMo Lachs mit Kartoffeln\nDi Gemüse-Lasagne' '{prompt:$p,images:[]}' > /tmp/req.json
+            else jq -n --arg p "$P" --arg i "data:image/jpeg;base64,$(base64 -w0 tests/zettel.jpg)" '{prompt:$p,images:[$i]}' > /tmp/req.json; fi
+            echo "== $MODE"
+            curl -s -m 200 -X POST -H "X-Token: $FITNESS_TOKEN" -H 'Content-Type: application/json' --data-binary @/tmp/req.json -w '\nHTTP %{http_code} in %{time_total}s\n' 'https://fitness.rouvenklein.com/api.php?a=plan' > /tmp/res.txt
+            tail -1 /tmp/res.txt
+            head -n -1 /tmp/res.txt | jq -r '.error // .text' | tr -d '\n' | grep -o '{.*}' | jq -c '[.days[]?|{date,abend:(.dinner.name // null),kcal:(.dinner.rest.kcal // null)}]' || head -c 400 /tmp/res.txt
+          done
       - name: Tauschen testen (nur bei Run workflow)
         if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
