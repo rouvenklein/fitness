@@ -101,16 +101,49 @@ if ($a === 'estimate') {
     exit;
 }
 
+if ($a === 'plan') {
+    // Wochenplan einlesen: die App schickt die fertige Aufgabe und bis zu 3 Fotos, Claude antwortet mit JSON-Text
+    @set_time_limit(200);
+    $in = json_decode($raw, true);
+    if (!is_array($in)) fail(400, 'Kein gültiges JSON');
+    $prompt = trim((string)($in['prompt'] ?? ''));
+    if ($prompt === '' || mb_strlen($prompt) > 20000) fail(400, 'Keine Aufgabe');
+    if (empty($C['anthropic_key'])) fail(500, 'Auf dem Server ist kein Claude-Schlüssel hinterlegt');
+    $content = [];
+    foreach (array_slice(is_array($in['images'] ?? null) ? $in['images'] : [], 0, 3) as $im) {
+        if (preg_match('#^data:(image/(?:jpeg|png|webp));base64,(.+)$#', (string)$im, $m)) $content[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[2]]];
+    }
+    $content[] = ['type' => 'text', 'text' => $prompt];
+    $body = [
+        'model' => $C['claude_model'] ?: 'claude-opus-5-5',
+        'max_tokens' => 16000,
+        'output_config' => ['effort' => 'low'],
+        'fallbacks' => 'default',
+        'messages' => [['role' => 'user', 'content' => $content]],
+    ];
+    $res = post('https://api.anthropic.com/v1/messages', $body, array_merge([
+        'x-api-key: ' . $C['anthropic_key'],
+        'anthropic-version: 2026-10-21',
+        'anthropic-beta: server-side-fallback-2026-07-01',
+    ], !empty($C['anthropic_workspace']) ? ['anthropic-workspace-id: ' . $C['anthropic_workspace']] : []), 180);
+    if (($res['stop_reason'] ?? '') === 'refusal') fail(502, 'Claude hat die Anfrage abgelehnt');
+    $out = '';
+    foreach (($res['content'] ?? []) as $b) { if (($b['type'] ?? '') === 'text') $out .= $b['text']; }
+    if (($res['stop_reason'] ?? '') === 'max_tokens') fail(502, 'Die Antwort war zu lang, bitte weniger Tage auf einmal');
+    echo json_encode(['text' => $out], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 fail(404, 'Unbekannte Aktion');
 
-function post(string $url, array $body, array $headers): array {
+function post(string $url, array $body, array $headers, int $timeout = 60): array {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $headers),
         CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE),
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 60,
+        CURLOPT_TIMEOUT => $timeout,
     ]);
     $res = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
